@@ -1,0 +1,13 @@
+{
+	"folders": [
+		{
+			"path": "."
+		},
+		{
+			"path": "../../../Downloads/rema-kjoeleskap"
+		}
+	],
+	"settings": {
+		"liveServer.settings.multiRootWorkspaceName": "rema-kjoeleskapv2"
+	}
+}

@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="no">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Produkter jeg har</title>
+  <style>
+    :root { --gap: 12px; --radius: 12px; }
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; margin: 24px; }
+    header { display: grid; gap: var(--gap); grid-template-columns: 1fr auto auto; align-items: center; margin-bottom: 16px; }
+    h1 { font-size: 1.25rem; margin: 0; }
+    .controls { display: flex; gap: var(--gap); align-items: center; }
+    input[type="search"] { padding: 10px 12px; border: 1px solid #ccc; border-radius: var(--radius); min-width: 260px; }
+    select, button { padding: 10px 12px; border: 1px solid #ccc; border-radius: var(--radius); background: #fff; cursor: pointer; }
+    #grid { display: grid; gap: var(--gap); grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+    .card { border: 1px solid #e6e6e6; border-radius: var(--radius); padding: 12px; display: grid; gap: 8px; background: #fff; }
+    .name { font-weight: 600; line-height: 1.2; }
+    .meta { color: #555; font-size: .9rem; display: flex; gap: 8px; flex-wrap: wrap; }
+    .tag { background: #f4f4f4; border-radius: 999px; padding: 2px 8px; }
+    .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .mine { color: #0a7d1a; font-weight: 600; }
+    .empty { padding: 24px; text-align: center; color: #666; }
+    footer { margin-top: 20px; color: #666; font-size: .9rem; }
+  </style>
+</head>
+
+<body>
+  <header>
+    <h1>Produkter</h1>
+    <div class="controls">
+      <input id="search" type="search" placeholder="Søk på navn, GTIN, allergen..." />
+      <select id="filter">
+        <option value="all">Vis: Alle</option>
+        <option value="mine">Vis: Mine</option>
+      </select>
+      <button id="clear">Fjern alle avhukinger</button>
+    </div>
+  </header>
+
+  <div id="summary" class="meta" style="margin-bottom:12px;"></div>
+  <main id="grid" aria-live="polite"></main>
+  <div id="empty" class="empty" hidden>Ingen produkter å vise.</div>
+
+  <footer>
+    <p>Tips: Avhukede produkter lagres i nettleseren (localStorage).</p>
+  </footer>
+
+  <script>
+    // ---- hent fra denne filen ----
+    const DATA_URL = "./produkter_med_holdbarhet.json"; // må ligge i samme mappe som index.html
+    const STORAGE_KEY = "mineProdukter_v1";
+
+    let allProducts = [];
+    let mine = new Set(JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"));
+
+    function saveMine() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify([...mine]));
+    }
+    function norm(s) { return (s || "").toString().toLowerCase(); }
+    function matches(product, q) {
+      if (!q) return true;
+      const n = norm(q);
+      return [product.name, product.gtin, product.productId, product.allergens, product.description]
+        .some(v => norm(v).includes(n));
+    }
+    function tag(text) {
+      const span = document.createElement("span");
+      span.className = "tag";
+      span.textContent = text;
+      return span;
+    }
+
+    function render(products) {
+      const grid = document.getElementById("grid");
+      const empty = document.getElementById("empty");
+      const searchEl = document.getElementById("search");
+      const filterEl = document.getElementById("filter");
+      const summary = document.getElementById("summary");
+
+      const q = searchEl.value.trim();
+      const mode = filterEl.value;
+
+      let list = products.filter(p => matches(p, q));
+      if (mode === "mine") list = list.filter(p => mine.has(p.productId));
+
+      grid.innerHTML = "";
+      if (list.length === 0) {
+        empty.hidden = false;
+        summary.textContent = "0 produkter";
+        return;
+      } else {
+        empty.hidden = true;
+      }
+
+      for (const p of list) {
+        const card = document.createElement("article");
+        card.className = "card";
+
+        const top = document.createElement("div");
+        top.className = "row";
+
+        const title = document.createElement("div");
+        title.className = "name";
+        title.textContent = p.name || "(uten navn)";
+
+        const owned = document.createElement("div");
+        owned.className = "mine";
+        owned.textContent = mine.has(p.productId) ? "✓ Har" : "";
+        top.append(title, owned);
+
+        const meta = document.createElement("div");
+        meta.className = "meta";
+        if (p.unit) meta.append(tag(p.unit));
+        if (p.gtin) meta.append(tag(p.gtin));
+        if (typeof p.price === "number") meta.append(tag(p.price.toFixed(2) + " kr"));
+        if (typeof p.forventetHoldbarhetDager === "number") meta.append(tag(`${p.forventetHoldbarhetDager} d`));
+        if (p.organic === true) meta.append(tag("Økologisk"));
+
+        const allergens = document.createElement("div");
+        allergens.className = "meta";
+        if (p.allergens) allergens.append(tag("Allergener: " + p.allergens));
+
+        const actions = document.createElement("div");
+        actions.className = "row";
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.checked = mine.has(p.productId);
+        checkbox.id = `have-${p.productId}`;
+
+        const labelEl = document.createElement("label");
+        labelEl.setAttribute("for", checkbox.id);
+        labelEl.textContent = "Har denne";
+
+        checkbox.addEventListener("change", () => {
+          if (checkbox.checked) mine.add(p.productId);
+          else mine.delete(p.productId);
+          saveMine();
+          render(allProducts);
+        });
+
+        actions.append(checkbox, labelEl);
+        card.append(top, meta, allergens, actions);
+        grid.append(card);
+      }
+
+      const total = products.length;
+      const mineCount = [...mine].filter(id => products.some(p => p.productId === id)).length;
+      const shown = list.length;
+      summary.textContent = `${shown} vist · ${mineCount} markert som “mine” · totalt ${total}`;
+    }
+
+    async function init() {
+      try {
+        const res = await fetch(DATA_URL);
+        if (!res.ok) throw new Error(`Kunne ikke hente ${DATA_URL}: ${res.status}`);
+        const data = await res.json();
+
+        // Støtt både {..} og [..] og evt. ekstra nesting [[..]]
+        let arr = Array.isArray(data) ? data : [data];
+        if (Array.isArray(arr[0])) arr = arr[0];
+
+        allProducts = arr.filter(x => x && typeof x === "object" && !Array.isArray(x) && x.productId);
+        render(allProducts);
+
+        document.getElementById("search").addEventListener("input", () => render(allProducts));
+        document.getElementById("filter").addEventListener("change", () => render(allProducts));
+        document.getElementById("clear").addEventListener("click", () => {
+          mine.clear(); saveMine(); render(allProducts);
+        });
+      } catch (err) {
+        document.getElementById("grid").innerHTML =
+          `<div class="empty">Feil ved henting av data: ${err.message}</div>`;
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>

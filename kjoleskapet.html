@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="no">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Mobil-først demo</title>
+  <style>
+    :root{
+      --gap:12px; --radius:12px; --maxw: 960px;
+      --fg:#1a1a1a; --muted:#666; --border:#e6e6e6; --bg:#fff; --page:#f7f7f8;
+    }
+    *{ box-sizing:border-box; }
+    html,body{ margin:0; padding:0; background:var(--page); color:var(--fg); }
+    body{ font: 16px/1.45 system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; }
+
+    /* Wrapper: full bredde på mobil, begrens på større skjermer */
+    .wrap{ margin:0 auto; padding:16px; max-width: var(--maxw); }
+
+    header{ display:flex; align-items:center; justify-content:space-between; gap:var(--gap); margin-bottom:12px; }
+    h1{ font-size:clamp(1.1rem, 2.5vw, 1.6rem); margin:0; }
+    .search{ flex:1; display:flex; gap:8px; }
+    .search input{ flex:1; padding:10px 12px; border:1px solid var(--border); border-radius:10px; }
+
+    /* Kort-grid: én kolonne på mobil */
+    .grid{ display:grid; gap:var(--gap); grid-template-columns: 1fr; }
+    .card{
+      background:var(--bg); border:1px solid var(--border); border-radius:var(--radius);
+      padding:12px; display:grid; gap:8px;
+    }
+    .card .title{ font-weight:600; }
+    .meta{ color:var(--muted); font-size:.9rem; display:flex; gap:8px; flex-wrap:wrap; }
+    .tag{ background:#f0f0f0; border-radius:999px; padding:2px 8px; }
+
+    /* Bottom-nav på mobil */
+    .tabbar{
+      position:sticky; bottom:0; inset-inline:0;
+      background:var(--bg); border-top:1px solid var(--border);
+      display:flex; justify-content:space-around; padding:8px 0;
+    }
+    .tabbar button{ background:none; border:none; padding:10px 12px; font:inherit; cursor:pointer; }
+
+    /* Breakpoints */
+    @media (min-width: 640px){ /* nettbrett */
+      .grid{ grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (min-width: 1024px){ /* laptop/desktop */
+      .wrap{ padding:24px; }
+      .grid{ grid-template-columns: repeat(3, 1fr); }
+      .tabbar{ position:static; justify-content:flex-start; gap:8px; border-top:none; }
+      .tabbar button{ border:1px solid var(--border); border-radius:10px; background:var(--bg); }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Ditt Kjøleskap</h1>
+      <div class="search">
+        <input id="q" type="search" placeholder="Søk…" inputmode="search" />
+        <button id="add">+ Legg til</button>
+      </div>
+    </header>
+
+    <main class="grid" id="grid" aria-live="polite"></main>
+
+    
+  </div>
+
+  <script>
+    // Demo-data (bytt til fetch om du vil)
+    let products = "./mineProdukter.json"; // må ligge i samme mappe som index.html
+
+    const mine = new Set(JSON.parse(localStorage.getItem("mine") || "[]"));
+    const grid = document.getElementById("grid");
+    const q = document.getElementById("q");
+
+    function tag(text){
+      const s=document.createElement("span");
+      s.className="tag"; s.textContent=text; return s;
+    }
+
+    function render(list){
+      grid.innerHTML="";
+      if(!list.length){ grid.innerHTML = `<div class="card">Ingen treff</div>`; return; }
+      for(const p of list){
+        const el=document.createElement("article"); el.className="card";
+
+        const title=document.createElement("div");
+        title.className="title"; title.textContent=p.name;
+
+        const meta=document.createElement("div"); meta.className="meta";
+        if(p.unit) meta.append(tag(p.unit));
+        if(typeof p.price==="number") meta.append(tag(p.price.toFixed(2)+" kr"));
+        if(typeof p.forventetHoldbarhetDager==="number") meta.append(tag(`${p.forventetHoldbarhetDager} d`));
+        if(mine.has(p.productId)) meta.append(tag("✓ Min"));
+
+        const row=document.createElement("div"); row.className="meta";
+        const btn=document.createElement("button");
+        btn.textContent = mine.has(p.productId) ? "Fjern fra mine" : "Legg til i mine";
+        btn.style.cursor="pointer";
+        btn.onclick=()=>{
+          if(mine.has(p.productId)) mine.delete(p.productId);
+          else mine.add(p.productId);
+          localStorage.setItem("mine", JSON.stringify([...mine]));
+          render(current());
+        };
+
+        row.append(btn);
+        el.append(title, meta, row);
+        grid.append(el);
+      }
+    }
+
+    function current(){
+      const query = q.value.trim().toLowerCase();
+      return products.filter(p =>
+        !query || (p.name||"").toLowerCase().includes(query)
+      );
+    }
+
+    q.addEventListener("input", ()=> render(current()));
+
+    // Tabs (demo)
+    document.querySelectorAll(".tabbar [data-tab]").forEach(b=>{
+      b.addEventListener("click", ()=>{
+        const tab = b.getAttribute("data-tab");
+        if(tab==="alle") render(current());
+        else if(tab==="mine") render(current().filter(p=>mine.has(p.productId)));
+        else alert("Ingen innstillinger i demoen 🙂");
+      });
+    });
+
+    render(current());
+  </script>
+</body>
+</html>
